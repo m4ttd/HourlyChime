@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,7 +12,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: gradle assembleRelease
+      - run: cp app/build/outputs/apk/release/*.apk HourlyChime.apk
       - uses: actions/upload-artifact@v4
         with:
           name: HourlyChime-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: HourlyChime.apk
+      - name: Publish release with the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" HourlyChime.apk \
+            --title "Hourly Chime (build ${{ github.run_number }})" \
+            --notes "Tap HourlyChime.apk below to download, then open it on your phone to install."
