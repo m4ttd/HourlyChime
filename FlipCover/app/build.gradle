@@ -11,15 +11,24 @@ android {
         minSdk 28
         // 33 keeps "turn the screen on when the cover opens" working on Android 14+
         targetSdk 33
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
+    }
+
+    // One fixed key, so each new build installs over the previous one
+    signingConfigs {
+        fixed {
+            storeFile file('flipcover.keystore')
+            storePassword 'flipcover'
+            keyAlias 'flipcover'
+            keyPassword 'flipcover'
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            // Signed with the debug key so the APK installs directly on a phone
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.fixed
         }
     }
 
