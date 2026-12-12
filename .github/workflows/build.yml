@@ -1,5 +1,8 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['FlipCover/**', '.github/workflows/flipcover.yml']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:

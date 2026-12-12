@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_description">Watches the proximity sensor near the top of the screen. When the flip cover closes it locks the phone and shows a clock through the cover; when the cover opens it turns the screen back on. It does not read anything on your screen.</string>
+</resources>
