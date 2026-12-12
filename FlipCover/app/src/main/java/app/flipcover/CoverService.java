@@ -14,6 +14,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
+import java.util.Date;
+import java.util.Locale;
 import android.view.accessibility.AccessibilityEvent;
 
 /**
@@ -31,6 +37,12 @@ public class CoverService extends AccessibilityService implements SensorEventLis
     /** Last known cover state, for the settings screen. */
     static volatile boolean coverClosed;
     static volatile float lastReading = -1;
+    static volatile boolean rawNear;
+    /** True while the settings screen is open: buzz instead of locking. */
+    static volatile boolean testMode;
+    /** Recent sensor readings for the settings screen. */
+    static final ArrayDeque<String> log = new ArrayDeque<>();
+    static volatile String sensorInfo = "";
     static Runnable stateListener;
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -77,7 +89,13 @@ public class CoverService extends AccessibilityService implements SensorEventLis
         // A "wake-up" proximity sensor keeps reporting while the screen is off.
         prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY, true);
         if (prox == null) prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY);
-        if (prox != null) sm.registerListener(this, prox, SensorManager.SENSOR_DELAY_NORMAL);
+        if (prox != null) {
+            sm.registerListener(this, prox, SensorManager.SENSOR_DELAY_NORMAL);
+            sensorInfo = prox.getName() + " (" + prox.getVendor() + "), max range "
+                    + prox.getMaximumRange() + (prox.isWakeUpSensor() ? ", wake-up" : ", not wake-up");
+        } else {
+            sensorInfo = "no proximity sensor found";
+        }
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_SCREEN_ON);
@@ -123,10 +141,15 @@ public class CoverService extends AccessibilityService implements SensorEventLis
     public void onSensorChanged(SensorEvent e) {
         float v = e.values[0];
         lastReading = v;
+        synchronized (log) {
+            log.addFirst(new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date()) + "   " + v);
+            while (log.size() > 8) log.removeLast();
+        }
         // Most sensors report either 0 (near) or their max range (far); a few report cm.
         boolean near = v < Math.min(e.sensor.getMaximumRange(), 3f) || v == 0f;
         if (near == nearRaw) { notifyUi(); return; }
         nearRaw = near;
+        rawNear = near;
         h.removeCallbacks(closeConfirmed);
         if (near) {
             h.postDelayed(closeConfirmed, prefs.closeDelayMs());
@@ -142,6 +165,7 @@ public class CoverService extends AccessibilityService implements SensorEventLis
     // ---- actions ------------------------------------------------------------------------
 
     private void onCoverClosed() {
+        if (testMode) { buzz(new long[]{0, 120}); return; }
         if (inCall()) return; // the sensor is covered by your ear, not the case
         if (pm.isInteractive()) {
             if (!prefs.lockOnClose()) return;
@@ -154,6 +178,7 @@ public class CoverService extends AccessibilityService implements SensorEventLis
     }
 
     private void onCoverOpened() {
+        if (testMode) { buzz(new long[]{0, 80, 120, 80}); return; }
         boolean clockWasUp = ClockActivity.showing;
         ClockActivity.dismiss();
         if (!prefs.wakeOnOpen()) return;
@@ -187,6 +212,11 @@ public class CoverService extends AccessibilityService implements SensorEventLis
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
             }
         }, 300);
+    }
+
+    private void buzz(long[] pattern) {
+        Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+        if (v != null) v.vibrate(VibrationEffect.createWaveform(pattern, -1));
     }
 
     private boolean inCall() {

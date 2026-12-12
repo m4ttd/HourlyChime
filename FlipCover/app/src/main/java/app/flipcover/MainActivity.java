@@ -23,7 +23,7 @@ public class MainActivity extends Activity {
     private static final int[] CLOSE_DELAYS = {300, 600, 1000, 1500, 2000};
 
     private Prefs prefs;
-    private TextView statusText, coverText;
+    private TextView statusText, coverText, logText;
     private Button enableBtn;
 
     @Override
@@ -61,8 +61,13 @@ public class MainActivity extends Activity {
         coverText.setTextSize(20);
         coverText.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(coverText);
-        root.addView(note("Close the cover slowly on this screen and watch this change to CLOSED. "
-                + "The sensor is the small dot next to the earpiece at the top of the screen."));
+        root.addView(note("While this screen is open the phone won't lock. Close the cover: one buzz = "
+                + "CLOSED detected, two buzzes = open again. On the S10 the sensor is under the screen "
+                + "near the top, just left of centre."));
+        logText = new TextView(this);
+        logText.setTextSize(12);
+        logText.setTypeface(Typeface.MONOSPACE);
+        root.addView(logText);
 
         // Behaviour
         root.addView(header("When the cover closes"));
@@ -104,12 +109,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        CoverService.testMode = true;
         CoverService.stateListener = this::refresh;
         refresh();
     }
 
     @Override
     protected void onPause() {
+        CoverService.testMode = false;
         CoverService.stateListener = null;
         super.onPause();
     }
@@ -123,12 +130,23 @@ public class MainActivity extends Activity {
             statusText.setText("✔ Running." + (s.sensorWakesUp() ? "" :
                     " (This phone's sensor sleeps with the screen, so Flip Cover keeps it awake — uses a little more battery.)"));
         } else {
-            statusText.setText("✖ Not running yet. Turn it on in Accessibility settings (Installed apps → Flip Cover).");
+            statusText.setText("✖ Not running yet. Tap the button below, then Installed services (or Installed apps) → Flip Cover → On.");
         }
         enableBtn.setVisibility(on ? View.GONE : View.VISIBLE);
-        if (!on) coverText.setText("Cover: (start the service first)");
-        else coverText.setText("Cover: " + (CoverService.coverClosed ? "CLOSED" : "open")
-                + "   sensor = " + CoverService.lastReading);
+        if (!on) {
+            coverText.setText("Cover: (turn on the accessibility service first)");
+            logText.setText("");
+            return;
+        }
+        coverText.setText("Cover: " + (CoverService.coverClosed ? "CLOSED"
+                : CoverService.rawNear ? "covered…" : "open"));
+        StringBuilder sb = new StringBuilder("Sensor: ").append(CoverService.sensorInfo)
+                .append("\nRecent readings (newest first):");
+        synchronized (CoverService.log) {
+            if (CoverService.log.isEmpty()) sb.append("\n   none yet");
+            for (String l : CoverService.log) sb.append("\n   ").append(l);
+        }
+        logText.setText(sb);
     }
 
     // ---- small UI helpers ---------------------------------------------------------------
